@@ -56,7 +56,7 @@ path = "src/domscan/__about__.py"
 packages = ["src/domscan"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/domscan", "tests", "README.md", "CHANGELOG.md", "SECURITY.md", "LICENSE"]
+include = ["src/domscan", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
