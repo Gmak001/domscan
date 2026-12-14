@@ -280,8 +280,6 @@ Every finding has a severity:
 ### HTTP headers (`--headers`)
 
 Evaluated on the final response of `GET https://<domain>/` after redirects.
-Recommended values follow the
-[OWASP HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html).
 
 | Check | Why it matters | How to fix |
 |---|---|---|
@@ -331,11 +329,7 @@ Recommended values follow the
 
 Requests identify themselves as `domscan/<version> (passive security check)`.
 
-Safeguards built into the client. The SSRF handling follows
-[OWASP Top 10 A10:2021 Server-Side Request Forgery](https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/)
-and the [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html);
-hostname input is validated as an allow-list, as in the
-[OWASP Input Validation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html).
+Safeguards built into the client:
 
 - **SSRF protection.** Every hostname is resolved first. Private, loopback,
   link-local, multicast, reserved, carrier-grade NAT and cloud metadata
@@ -406,6 +400,3 @@ tuple at the bottom of its module.
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
-domscan is not affiliated with or endorsed by OWASP. The OWASP documents linked
-above are cited as the guidance the checks and safeguards are based on.
