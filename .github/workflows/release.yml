@@ -36,7 +36,7 @@ jobs:
             fetch -q --no-tags --depth=1 "${SERVER}/${REPO}.git" "$SHA"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='Checked out %H'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Check tag matches package version
