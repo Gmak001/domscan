@@ -16,9 +16,23 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Check out (SHA-256 repository)
+        # actions/checkout creates a SHA-1 repository and cannot fetch from this
+        # SHA-256 repository. The token is used for the fetch only, not stored.
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.${SERVER}/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch -q --no-tags --depth=1 "${SERVER}/${REPO}.git" "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -41,9 +55,23 @@ jobs:
           - os: macos-latest
             python-version: "3.12"
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Check out (SHA-256 repository)
+        # actions/checkout creates a SHA-1 repository and cannot fetch from this
+        # SHA-256 repository. The token is used for the fetch only, not stored.
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.${SERVER}/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch -q --no-tags --depth=1 "${SERVER}/${REPO}.git" "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
@@ -58,9 +86,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - name: Check out (SHA-256 repository)
+        # actions/checkout creates a SHA-1 repository and cannot fetch from this
+        # SHA-256 repository. The token is used for the fetch only, not stored.
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init -q --object-format=sha256 .
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.${SERVER}/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch -q --no-tags --depth=1 "${SERVER}/${REPO}.git" "$SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
