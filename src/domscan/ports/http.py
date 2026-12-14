@@ -43,6 +43,12 @@ class HttpClient(Protocol):
     failure.
     """
 
-    def get(self, url: str, *, follow_redirects: bool = True) -> HttpResponse:
-        """Fetch ``url`` with GET."""
+    def get(
+        self, url: str, *, follow_redirects: bool = True, max_body: int | None = None
+    ) -> HttpResponse:
+        """Fetch ``url`` with GET.
+
+        ``max_body`` lowers the client's body limit for this request; 0 reads
+        headers only.
+        """
         ...

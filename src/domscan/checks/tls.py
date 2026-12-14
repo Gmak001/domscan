@@ -128,7 +128,8 @@ class LegacyProtocolCheck(BaseCheck):
     title = "Legacy TLS versions"
 
     def run(self, ctx: CheckContext) -> list[Finding]:
-        """One handshake attempt per legacy version."""
+        """One handshake attempt per legacy version, only once normal TLS works."""
+        ctx.tls_probe.get()
         support = ctx.tls.legacy_protocols(ctx.domain)
         accepted = sorted(v for v, s in support.items() if s == "accepted")
         untestable = sorted(v for v, s in support.items() if s == "untestable")

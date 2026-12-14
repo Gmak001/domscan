@@ -59,7 +59,9 @@ class CheckContext:
 
     def __post_init__(self) -> None:
         host = self.target.ascii_hostname
-        object.__setattr__(self, "homepage", Lazy(lambda: self.http.get(f"https://{host}/")))
+        object.__setattr__(
+            self, "homepage", Lazy(lambda: self.http.get(f"https://{host}/", max_body=0))
+        )
         object.__setattr__(self, "tls_probe", Lazy(lambda: self.tls.inspect(host)))
 
     @property

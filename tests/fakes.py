@@ -63,7 +63,9 @@ class FakeHttp:
         )
         return self
 
-    def get(self, url: str, *, follow_redirects: bool = True) -> HttpResponse:
+    def get(
+        self, url: str, *, follow_redirects: bool = True, max_body: int | None = None
+    ) -> HttpResponse:
         self.requested.append(url)
         if url in self.errors:
             raise self.errors[url]

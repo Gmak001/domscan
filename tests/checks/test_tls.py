@@ -110,8 +110,13 @@ def test_tls_probe_shared_between_checks() -> None:
     ],
 )
 def test_legacy_protocols(legacy: dict, expected: list[Severity]) -> None:  # type: ignore[type-arg]
-    tls = FakeTls(legacy=legacy)
+    tls = FakeTls(TlsProbe(_cert(), True), legacy=legacy)
     assert severities(LegacyProtocolCheck().run(make_ctx(tls=tls))) == expected
+
+
+def test_legacy_protocols_skipped_when_tls_broken() -> None:
+    with pytest.raises(NetworkError):
+        LegacyProtocolCheck().run(make_ctx(tls=FakeTls(legacy={"TLSv1.0": "accepted"})))
 
 
 def test_https_redirect_pass() -> None:
