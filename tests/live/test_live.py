@@ -1,4 +1,7 @@
-"""Live checks against public hosts. Deselected by default; run with ``pytest -m network``."""
+"""Live checks against example.com, the IANA documentation domain.
+
+Deselected by default; run with ``pytest -m network``.
+"""
 
 from __future__ import annotations
 
@@ -22,8 +25,8 @@ def test_example_com_dnssec() -> None:
     assert dnssec.worst is Severity.PASS
 
 
-def test_github_tls_and_headers() -> None:
-    report = run_checks("github.com", ["tls", "headers"], ScanOptions(timeout=10))
+def test_example_com_tls_and_headers() -> None:
+    report = run_checks("example.com", ["tls", "headers"], ScanOptions(timeout=10))
     assert Severity.ERROR not in {f.severity for f in report.findings}
     chain = next(r for r in report.results if r.check_id == "tls.chain")
     assert chain.worst is Severity.PASS

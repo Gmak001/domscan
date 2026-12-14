@@ -55,46 +55,96 @@ domscan example.com --fail-on warn          # exit 1 on any WARN or FAIL (CI)
 
 ## Sample output
 
-Text (colors removed):
+Text, from `domscan example.com` (colors removed, DKIM lines shortened):
 
 ```
-domscan 0.1.0: github.com
+domscan 0.1.0: example.com
+
+Email
+  [PASS ] SPF ends with -all (hard fail)
+          > v=spf1 -all
+  [PASS ] SPF uses 0 of 10 DNS lookups
+  [PASS ] DMARC policy is reject
+          > v=DMARC1;p=reject;sp=reject;adkim=s;aspf=s
+  [WARN ] DMARC has no rua= reporting address
+          Without aggregate reports you cannot see who sends mail as this domain.
+          fix: Add rua=mailto:<address> to the record.
+  [INFO ] DKIM selector default is revoked (empty p=)
+          > default: v=DKIM1; p=
+  ... (the same for google, selector1, selector2, k1, mail, dkim)
+  [PASS ] Null MX: domain declares it accepts no mail
+  [INFO ] MTA-STS not configured
+          Inbound SMTP TLS can be stripped by an active attacker.
+          fix: Publish _mta-sts.example.com TXT "v=STSv1; id=<date>" and a policy at https://mta-sts.example.com/.well-known/mta-sts.txt.
+  [INFO ] TLS-RPT not configured
+          You will not receive reports about failed TLS delivery to your MX hosts.
+          fix: Publish _smtp._tls.example.com TXT "v=TLSRPTv1; rua=mailto:<address>".
+  [INFO ] No BIMI record
+          Optional. Requires DMARC at quarantine/reject.
+  [PASS ] No-mail domain is locked down (v=spf1 -all, p=reject)
 
 HTTP headers
-  [PASS ] HSTS enabled with a long max-age
-          > max-age=31536000; includeSubdomains; preload
-  [PASS ] CSP restricts script sources
-          > default-src 'none'; base-uri 'self'; child-src github.githubassets.com ...
-  [PASS ] X-Content-Type-Options: nosniff
-  [PASS ] CSP frame-ancestors set
-          > 'none'
-  [PASS ] Referrer-Policy: strict-origin-when-cross-origin
+  [FAIL ] HSTS header missing
+          Browsers may connect over plain HTTP first, allowing SSL stripping.
+          fix: Send Strict-Transport-Security: max-age=31536000; includeSubDomains
+  [WARN ] CSP header missing
+          A CSP limits the impact of cross-site scripting.
+          fix: Start with Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self' and refine from there.
+  [WARN ] X-Content-Type-Options missing
+          Browsers may MIME-sniff responses into executable types.
+          fix: Send X-Content-Type-Options: nosniff
+  [WARN ] No framing protection
+          The page can be embedded by other sites (clickjacking).
+          fix: Send Content-Security-Policy: frame-ancestors 'self' (and optionally X-Frame-Options: SAMEORIGIN for old browsers).
+  [WARN ] Referrer-Policy missing
+          Browsers fall back to their default, which varies.
+          fix: Send Referrer-Policy: strict-origin-when-cross-origin
   [WARN ] Permissions-Policy missing
           Powerful browser features are not explicitly disabled.
           fix: Send e.g. Permissions-Policy: camera=(), microphone=(), geolocation=()
   [PASS ] No version details in response headers
-  [PASS ] Cookie _gh_sess has Secure, HttpOnly and SameSite
-  [WARN ] Cookie _octo: no HttpOnly
-          fix: Set Secure on every cookie served over HTTPS, HttpOnly unless JavaScript must read it, and SameSite=Lax or Strict.
-  [PASS ] Cookie logged_in has Secure, HttpOnly and SameSite
+  [INFO ] Homepage sets no cookies
 
 TLS
-  [PASS ] Certificate valid for 44 more days
-          > valid 2026-10-30 to 2027-01-27
-  [PASS ] Certificate covers github.com
+  [PASS ] Certificate valid for 70 more days
+          > valid 2026-11-24 to 2027-02-22
+  [PASS ] Certificate covers example.com
+          > example.com, *.example.com
   [PASS ] Certificate chain is trusted
           Negotiated TLSv1.3.
-  [PASS ] TLS 1.0 and 1.1 are refused
-  [PASS ] HTTP redirects to HTTPS
-          > http://github.com/ -> https://github.com/
+          > issuer: Cloudflare TLS Issuing ECC CA 3
+  [FAIL ] Server accepts TLSv1.0 and TLSv1.1
+          These versions are deprecated (RFC 8996) and have known weaknesses.
+          fix: Allow only TLS 1.2 and 1.3 in the server configuration.
+  [FAIL ] HTTP does not redirect to HTTPS
+          http://example.com/ returned 200 over plain HTTP.
+          fix: Redirect all HTTP requests to HTTPS with a 301.
+          > http://example.com/
 
-Summary: 13 pass, 2 warn, 0 fail, 0 error, 0 info (21.6s)
+DNS
+  [WARN ] No CAA records
+          Any public CA may issue certificates for this domain.
+          fix: Publish CAA for your CA, e.g. example.com CAA 0 issue "letsencrypt.org", plus 0 iodef "mailto:security@<domain>".
+  [PASS ] DNSSEC enabled (DS record published)
+          > 2371 13 2 c988ec423e3880eb8dd8a46fe06ca230ee23f35b578d64e78b29c3e1c83d245a
+  [INFO ] No subdomains given
+          This check never enumerates subdomains.
+          fix: Pass --subdomain NAME for each subdomain you want checked.
+
+Well-known files
+  [WARN ] security.txt not found
+          https://example.com/.well-known/security.txt: HTTP 404. Researchers have no published way to report vulnerabilities.
+          fix: Publish /.well-known/security.txt with at least Contact: and Expires: fields (RFC 9116).
+  [INFO ] robots.txt not present
+          HTTP 404
+
+Summary: 10 pass, 8 warn, 3 fail, 0 error, 13 info (56.3s)
 ```
 
 `--quiet` hides PASS and INFO lines. Colors are used only on a terminal and
 can be disabled with `--no-color` or the `NO_COLOR` environment variable.
 
-JSON (`--json`, abbreviated):
+JSON, from `domscan example.com --email --json` (other results omitted):
 
 ```json
 {
@@ -102,16 +152,16 @@ JSON (`--json`, abbreviated):
   "tool": {"name": "domscan", "version": "0.1.0"},
   "target": {"hostname": "example.com", "ascii": "example.com"},
   "groups": ["email"],
-  "started_at": "2026-12-14T10:00:00Z",
-  "finished_at": "2026-12-14T10:00:02Z",
-  "summary": {"info": 4, "pass": 4, "warn": 1, "fail": 0, "error": 0},
+  "started_at": "2026-12-14T18:48:41Z",
+  "finished_at": "2026-12-14T18:49:37Z",
+  "summary": {"info": 10, "pass": 5, "warn": 1, "fail": 0, "error": 0},
   "worst": "WARN",
   "results": [
     {
       "check_id": "email.dmarc",
       "group": "email",
       "title": "DMARC policy",
-      "duration_ms": 38,
+      "duration_ms": 8034,
       "findings": [
         {
           "severity": "PASS",
@@ -230,6 +280,8 @@ Every finding has a severity:
 ### HTTP headers (`--headers`)
 
 Evaluated on the final response of `GET https://<domain>/` after redirects.
+Recommended values follow the
+[OWASP HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html).
 
 | Check | Why it matters | How to fix |
 |---|---|---|
@@ -279,7 +331,11 @@ Evaluated on the final response of `GET https://<domain>/` after redirects.
 
 Requests identify themselves as `domscan/<version> (passive security check)`.
 
-Safeguards built into the client:
+Safeguards built into the client. The SSRF handling follows
+[OWASP Top 10 A10:2021 Server-Side Request Forgery](https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_%28SSRF%29/)
+and the [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html);
+hostname input is validated as an allow-list, as in the
+[OWASP Input Validation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html).
 
 - **SSRF protection.** Every hostname is resolved first. Private, loopback,
   link-local, multicast, reserved, carrier-grade NAT and cloud metadata
@@ -351,6 +407,5 @@ tuple at the bottom of its module.
 
 MIT. See [LICENSE](LICENSE).
 
-This project is not affiliated with or endorsed by OWASP. References to OWASP
-guidance (ASVS, Top 10, Secure Coding Practices) describe the practices the
-code follows.
+domscan is not affiliated with or endorsed by OWASP. The OWASP documents linked
+above are cited as the guidance the checks and safeguards are based on.
