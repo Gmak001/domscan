@@ -6,7 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-15
+## [0.1.2] - 2026-12-15
+
+### Fixed
+
+- MTA-STS: `max_age` below one week now gives a warning, as the README and
+  the fix text say. Previously only values below one day did.
+- Referrer-Policy: `origin-when-cross-origin` was described as leaking full
+  URLs. It sends only the origin; the warning now says that it does so on
+  HTTPS to HTTP navigation.
+
+## 0.1.1 - 2026-12-15
 
 ### Fixed
 
@@ -21,7 +31,7 @@ All notable changes to this project are documented here. The format follows
 - Security problems are reported through GitHub private vulnerability
   reporting (see README) instead of `SECURITY.md`.
 
-## [0.1.0] - 2026-12-14
+## 0.1.0 - 2026-12-14
 
 ### Added
 
@@ -39,6 +49,5 @@ All notable changes to this project are documented here. The format follows
 - SSRF protection with IP pinning, redirect revalidation, response size
   limits, and sanitizing of network-derived output.
 
-[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/Gmak001/domscan/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/Gmak001/domscan/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/Gmak001/domscan/releases/tag/v0.1.2

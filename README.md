@@ -59,7 +59,7 @@ domscan example.com --fail-on warn          # exit 1 on any WARN or FAIL (CI)
 Text, from `domscan example.com` (colors removed, DKIM lines shortened):
 
 ```
-domscan 0.1.1: example.com
+domscan 0.1.2: example.com
 
 Email
   [PASS ] SPF ends with -all (hard fail)
@@ -139,7 +139,7 @@ Well-known files
   [INFO ] robots.txt not present
           HTTP 404
 
-Summary: 10 pass, 8 warn, 3 fail, 0 error, 13 info (14.2s)
+Summary: 10 pass, 8 warn, 3 fail, 0 error, 13 info (18.0s)
 ```
 
 `--quiet` hides PASS and INFO lines. Colors are used only on a terminal and
@@ -150,11 +150,11 @@ JSON, from `domscan example.com --email --json` (other results omitted):
 ```json
 {
   "schema_version": "1",
-  "tool": {"name": "domscan", "version": "0.1.1"},
+  "tool": {"name": "domscan", "version": "0.1.2"},
   "target": {"hostname": "example.com", "ascii": "example.com"},
   "groups": ["email"],
-  "started_at": "2026-12-15T04:51:07Z",
-  "finished_at": "2026-12-15T04:51:21Z",
+  "started_at": "2026-12-15T09:43:40Z",
+  "finished_at": "2026-12-15T09:43:54Z",
   "summary": {"info": 10, "pass": 5, "warn": 1, "fail": 0, "error": 0},
   "worst": "WARN",
   "results": [
@@ -162,7 +162,7 @@ JSON, from `domscan example.com --email --json` (other results omitted):
       "check_id": "email.dmarc",
       "group": "email",
       "title": "DMARC policy",
-      "duration_ms": 2035,
+      "duration_ms": 2029,
       "findings": [
         {
           "severity": "PASS",
