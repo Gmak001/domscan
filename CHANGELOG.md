@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-16
+
+### Fixed
+
+- README links to the JSON schema, the takeover fingerprint list and the
+  license now use full GitHub URLs, so they work on PyPI.
+
 ## [0.1.2] - 2026-12-15
 
 ### Fixed
@@ -49,5 +56,6 @@ All notable changes to this project are documented here. The format follows
 - SSRF protection with IP pinning, redirect revalidation, response size
   limits, and sanitizing of network-derived output.
 
-[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/Gmak001/domscan/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Gmak001/domscan/releases/tag/v0.1.2

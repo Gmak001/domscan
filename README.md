@@ -59,7 +59,7 @@ domscan example.com --fail-on warn          # exit 1 on any WARN or FAIL (CI)
 Text, from `domscan example.com` (colors removed, DKIM lines shortened):
 
 ```
-domscan 0.1.2: example.com
+domscan 0.1.3: example.com
 
 Email
   [PASS ] SPF ends with -all (hard fail)
@@ -150,7 +150,7 @@ JSON, from `domscan example.com --email --json` (other results omitted):
 ```json
 {
   "schema_version": "1",
-  "tool": {"name": "domscan", "version": "0.1.2"},
+  "tool": {"name": "domscan", "version": "0.1.3"},
   "target": {"hostname": "example.com", "ascii": "example.com"},
   "groups": ["email"],
   "started_at": "2026-12-15T09:43:40Z",
@@ -185,7 +185,7 @@ JSON, from `domscan example.com --email --json` (other results omitted):
 ```
 
 The format is described by a JSON Schema shipped with the package:
-[`src/domscan/report/schema_v1.json`](src/domscan/report/schema_v1.json).
+[`src/domscan/report/schema_v1.json`](https://github.com/Gmak001/domscan/blob/main/src/domscan/report/schema_v1.json).
 `schema_version` changes only on incompatible changes.
 
 ## Command-line reference
@@ -309,7 +309,7 @@ Evaluated on the final response of `GET https://<domain>/` after redirects.
 |---|---|---|
 | **CAA** (`dns.caa`) | Restricts which certificate authorities may issue for the domain. Inherited from parent domains. | `<domain> CAA 0 issue "<your CA>"`, optionally `0 iodef "mailto:..."`. |
 | **DNSSEC** (`dns.dnssec`) | Signs DNS answers so they cannot be forged in transit. Checked by the presence of a DS record. | Enable DNSSEC at your DNS host and publish the DS record at the registrar. |
-| **Dangling CNAME** (`dns.dangling_cname`) | A CNAME to a deleted cloud resource lets someone else claim that resource and serve content on your subdomain. Only subdomains passed with `--subdomain` are checked; nothing is enumerated. Targets are matched against [a list of takeover-prone services](src/domscan/checks/data/takeover_fingerprints.json). | Remove CNAMEs that point to resources you no longer own. |
+| **Dangling CNAME** (`dns.dangling_cname`) | A CNAME to a deleted cloud resource lets someone else claim that resource and serve content on your subdomain. Only subdomains passed with `--subdomain` are checked; nothing is enumerated. Targets are matched against [a list of takeover-prone services](https://github.com/Gmak001/domscan/blob/main/src/domscan/checks/data/takeover_fingerprints.json). | Remove CNAMEs that point to resources you no longer own. |
 
 ### Well-known files (`--web`)
 
@@ -406,4 +406,4 @@ privately through the repository's
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/Gmak001/domscan/blob/main/LICENSE).
