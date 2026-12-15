@@ -73,6 +73,14 @@ class _StubResolver(dns.resolver.Resolver):
         raise self._error
 
 
+@pytest.mark.parametrize(("timeout", "per_server"), [(10.0, 2.0), (1.0, 1.0)])
+def test_dnspython_per_server_timeout_is_capped(timeout: float, per_server: float) -> None:
+    stub = _StubResolver(dns.exception.Timeout())  # type: ignore[no-untyped-call]
+    DnspythonResolver(timeout=timeout, resolver=stub)
+    assert stub.timeout == per_server
+    assert stub.lifetime == timeout * 2
+
+
 def test_dnspython_nxdomain() -> None:
     error = dns.resolver.NXDOMAIN()  # type: ignore[no-untyped-call]
     answer = DnspythonResolver(resolver=_StubResolver(error)).resolve("x.test", "TXT")

@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-15
+
+### Fixed
+
+- DNS queries waited the full `--timeout` on each unresponsive nameserver in
+  the system list before trying the next one. The per-server wait is now at
+  most 2 seconds; `--timeout` still bounds each lookup. A full scan on a
+  machine with one dead resolver went from 56 s to 14 s.
+
+### Changed
+
+- README sample output and live tests use example.com.
+- Security problems are reported through GitHub private vulnerability
+  reporting (see README) instead of `SECURITY.md`.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
@@ -24,5 +39,6 @@ All notable changes to this project are documented here. The format follows
 - SSRF protection with IP pinning, redirect revalidation, response size
   limits, and sanitizing of network-derived output.
 
-[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Gmak001/domscan/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gmak001/domscan/releases/tag/v0.1.0

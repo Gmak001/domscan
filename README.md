@@ -25,6 +25,7 @@ probe for vulnerabilities. See [Responsible use](#responsible-use).
 - [What domscan sends over the network](#what-domscan-sends-over-the-network)
 - [Responsible use](#responsible-use)
 - [Development](#development)
+- [Reporting security problems](#reporting-security-problems)
 
 ## Install
 
@@ -58,7 +59,7 @@ domscan example.com --fail-on warn          # exit 1 on any WARN or FAIL (CI)
 Text, from `domscan example.com` (colors removed, DKIM lines shortened):
 
 ```
-domscan 0.1.0: example.com
+domscan 0.1.1: example.com
 
 Email
   [PASS ] SPF ends with -all (hard fail)
@@ -106,7 +107,7 @@ HTTP headers
   [INFO ] Homepage sets no cookies
 
 TLS
-  [PASS ] Certificate valid for 70 more days
+  [PASS ] Certificate valid for 69 more days
           > valid 2026-11-24 to 2027-02-22
   [PASS ] Certificate covers example.com
           > example.com, *.example.com
@@ -138,7 +139,7 @@ Well-known files
   [INFO ] robots.txt not present
           HTTP 404
 
-Summary: 10 pass, 8 warn, 3 fail, 0 error, 13 info (56.3s)
+Summary: 10 pass, 8 warn, 3 fail, 0 error, 13 info (14.2s)
 ```
 
 `--quiet` hides PASS and INFO lines. Colors are used only on a terminal and
@@ -149,11 +150,11 @@ JSON, from `domscan example.com --email --json` (other results omitted):
 ```json
 {
   "schema_version": "1",
-  "tool": {"name": "domscan", "version": "0.1.0"},
+  "tool": {"name": "domscan", "version": "0.1.1"},
   "target": {"hostname": "example.com", "ascii": "example.com"},
   "groups": ["email"],
-  "started_at": "2026-12-14T18:48:41Z",
-  "finished_at": "2026-12-14T18:49:37Z",
+  "started_at": "2026-12-15T04:51:07Z",
+  "finished_at": "2026-12-15T04:51:21Z",
   "summary": {"info": 10, "pass": 5, "warn": 1, "fail": 0, "error": 0},
   "worst": "WARN",
   "results": [
@@ -161,7 +162,7 @@ JSON, from `domscan example.com --email --json` (other results omitted):
       "check_id": "email.dmarc",
       "group": "email",
       "title": "DMARC policy",
-      "duration_ms": 8034,
+      "duration_ms": 2035,
       "findings": [
         {
           "severity": "PASS",
@@ -396,6 +397,12 @@ src/domscan/
 Checks never import adapters. Adding a check means writing a class with `id`,
 `group`, `title` and `run(ctx) -> list[Finding]`, and adding it to the group's
 tuple at the bottom of its module.
+
+## Reporting security problems
+
+Please do not open a public issue for a security problem in domscan. Report it
+privately through the repository's
+[Security tab](https://github.com/Gmak001/domscan/security/advisories/new).
 
 ## License
 

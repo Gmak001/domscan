@@ -14,6 +14,7 @@ from domscan.ports import DnsAnswer
 
 MAX_ANSWERS = 50
 MAX_RECORD_LENGTH = 8192
+PER_SERVER_TIMEOUT = 2.0
 
 _log = logging.getLogger(__name__)
 
@@ -23,7 +24,9 @@ class DnspythonResolver:
 
     def __init__(self, timeout: float = 5.0, resolver: dns.resolver.Resolver | None = None) -> None:
         self._resolver = resolver or dns.resolver.Resolver()
-        self._resolver.timeout = timeout
+        # Short per-server wait so one dead nameserver in the system list does not
+        # stall every query; ``lifetime`` still bounds the whole lookup.
+        self._resolver.timeout = min(timeout, PER_SERVER_TIMEOUT)
         self._resolver.lifetime = timeout * 2
 
     def resolve(self, name: str, rtype: str) -> DnsAnswer:
