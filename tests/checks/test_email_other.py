@@ -251,6 +251,15 @@ def test_mta_sts_bad_policies(policy: str) -> None:
     assert worst(MtaStsCheck().run(make_ctx(dns=dns, http=http))) is Severity.FAIL
 
 
+@pytest.mark.parametrize(
+    ("max_age", "warned"), [("86400", True), ("172800", True), ("604799", True), ("604800", False)]
+)
+def test_mta_sts_max_age_threshold_is_one_week(max_age: str, warned: bool) -> None:
+    dns, http = _sts(f"version: STSv1\nmode: enforce\nmx: *.example.com\nmax_age: {max_age}\n")
+    findings = MtaStsCheck().run(make_ctx(dns=dns, http=http))
+    assert any("max_age" in f.title for f in findings) is warned
+
+
 def test_mta_sts_mode_none() -> None:
     dns, http = _sts("version: STSv1\nmode: none\nmax_age: 604800")
     assert worst(MtaStsCheck().run(make_ctx(dns=dns, http=http))) is Severity.WARN

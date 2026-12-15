@@ -251,7 +251,6 @@ class ReferrerPolicyCheck(_HeaderCheck):
     title = "Referrer-Policy"
 
     _UNSAFE = frozenset({"unsafe-url"})
-    _WEAK = frozenset({"no-referrer-when-downgrade", "origin-when-cross-origin"})
 
     def evaluate(self, response: HttpResponse) -> list[Finding]:
         """Flag missing or leaky policies."""
@@ -274,11 +273,21 @@ class ReferrerPolicyCheck(_HeaderCheck):
                     "Use strict-origin-when-cross-origin or no-referrer.",
                 )
             ]
-        if effective in self._WEAK:
+        if effective == "no-referrer-when-downgrade":
             return [
                 self.warn(
-                    f"Referrer-Policy {effective} leaks full URLs cross-origin",
-                    fix="Use strict-origin-when-cross-origin.",
+                    "Referrer-Policy no-referrer-when-downgrade leaks full URLs cross-origin",
+                    "Every HTTPS site you link to receives the full URL, including path "
+                    "and query string.",
+                    "Use strict-origin-when-cross-origin.",
+                )
+            ]
+        if effective == "origin-when-cross-origin":
+            return [
+                self.warn(
+                    "Referrer-Policy origin-when-cross-origin sends the origin over plain HTTP",
+                    "Links from HTTPS pages to HTTP sites still send your origin unencrypted.",
+                    "Use strict-origin-when-cross-origin, which omits it on HTTPS to HTTP.",
                 )
             ]
         return [self.passed(f"Referrer-Policy: {effective}")]

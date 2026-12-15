@@ -82,7 +82,7 @@ def _precheck(raw: str) -> str:
     if not text or text.startswith(".") or ".." in text:
         raise InvalidTargetError("hostname has an empty label")
     _check_characters(text)
-    if _is_ip_literal(text):
+    if is_ip_address(text):
         raise InvalidTargetError("IP addresses are not accepted; pass a hostname")
     return text
 
@@ -100,7 +100,8 @@ def _check_characters(text: str) -> None:
             raise InvalidTargetError(f"invalid character U+{ord(char):04X} in hostname")
 
 
-def _is_ip_literal(text: str) -> bool:
+def is_ip_address(text: str) -> bool:
+    """True if ``text`` is an IPv4 or IPv6 address literal."""
     try:
         ipaddress.ip_address(text)
     except ValueError:

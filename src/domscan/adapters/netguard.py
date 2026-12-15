@@ -6,6 +6,7 @@ import ipaddress
 from dataclasses import dataclass
 
 from domscan.domain.errors import BlockedAddressError, NetworkError
+from domscan.domain.target import is_ip_address
 from domscan.ports import DnsResolver
 
 _EXTRA_BLOCKED = tuple(
@@ -103,7 +104,7 @@ def resolve_allowed(hostname: str, dns: DnsResolver, policy: AddressPolicy) -> l
     Raises :class:`BlockedAddressError` if addresses exist but none are
     permitted, and :class:`NetworkError` if the name has no addresses.
     """
-    if _is_ip(hostname):
+    if is_ip_address(hostname):
         candidates = [hostname]
     else:
         candidates = []
@@ -118,11 +119,3 @@ def resolve_allowed(hostname: str, dns: DnsResolver, policy: AddressPolicy) -> l
             f"({', '.join(candidates[:4])}); use --allow-private for internal hosts you own"
         )
     return allowed[:MAX_ADDRESSES]
-
-
-def _is_ip(text: str) -> bool:
-    try:
-        ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    return True

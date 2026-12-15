@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import ipaddress
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -13,6 +12,7 @@ from domscan.checks.spf_parser import SpfRecord, has_macro, is_spf_record, parse
 from domscan.domain import der
 from domscan.domain.errors import DnsLookupError, NetworkError
 from domscan.domain.models import Finding, Group, Severity
+from domscan.domain.target import is_ip_address
 from domscan.ports import DnsResolver
 
 SPF_LOOKUP_LIMIT = 10
@@ -22,7 +22,7 @@ MAX_MX_HOSTS = 10
 COMMON_DKIM_SELECTORS = ("default", "google", "selector1", "selector2", "k1", "mail", "dkim")
 DKIM_MIN_RSA_BITS = 2048
 DKIM_BROKEN_RSA_BITS = 1024
-MTA_STS_MAX_AGE_MIN = 86400
+MTA_STS_MAX_AGE_MIN = 604800  # one week
 
 _EMAIL: Group = "email"
 
@@ -445,7 +445,7 @@ class MxCheck(BaseCheck):
 
     def _resolve(self, dns: DnsResolver, record: MxRecord) -> Finding:
         label = f"{record.preference} {record.exchange}"
-        if _is_ip_literal(record.exchange):
+        if is_ip_address(record.exchange):
             return self.fail(
                 f"MX {record.exchange} is an IP address",
                 "MX targets must be hostnames.",
@@ -462,14 +462,6 @@ class MxCheck(BaseCheck):
                 (label,),
             )
         return self.passed(f"MX {record.exchange} resolves", evidence=(label,))
-
-
-def _is_ip_literal(text: str) -> bool:
-    try:
-        ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    return True
 
 
 # --------------------------------------------------------------------------- MTA-STS

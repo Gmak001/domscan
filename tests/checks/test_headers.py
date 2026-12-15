@@ -135,6 +135,7 @@ def test_framing(headers: tuple[tuple[str, str], ...], expected: Severity) -> No
         ("unsafe-url", Severity.FAIL),
         ("no-referrer, unsafe-url", Severity.FAIL),
         ("no-referrer-when-downgrade", Severity.WARN),
+        ("origin-when-cross-origin", Severity.WARN),
         (None, Severity.WARN),
     ],
 )
@@ -168,6 +169,15 @@ def test_permissions_policy(headers: tuple[tuple[str, str], ...], expected: Seve
 )
 def test_version_leak(headers: tuple[tuple[str, str], ...], expected: Severity) -> None:
     assert VersionLeakCheck().evaluate(_resp(*headers))[0].severity is expected
+
+
+def test_referrer_policy_messages_match_behaviour() -> None:
+    check = ReferrerPolicyCheck()
+    downgrade = check.evaluate(_resp(("Referrer-Policy", "no-referrer-when-downgrade")))[0]
+    origin = check.evaluate(_resp(("Referrer-Policy", "origin-when-cross-origin")))[0]
+    assert "full URLs" in downgrade.title
+    assert "full URL" not in origin.title + origin.detail
+    assert "plain HTTP" in origin.title
 
 
 # ------------------------------------------------------------------ cookies

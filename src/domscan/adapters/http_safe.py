@@ -9,7 +9,6 @@ verified.
 from __future__ import annotations
 
 import http.client
-import ipaddress
 import logging
 import socket
 import ssl
@@ -25,7 +24,7 @@ from domscan.domain.errors import (
     NetworkError,
     TooManyRedirectsError,
 )
-from domscan.domain.target import parse_target
+from domscan.domain.target import is_ip_address, parse_target
 from domscan.ports import DnsResolver, HttpResponse
 
 MAX_BODY_BYTES = 1_048_576
@@ -131,7 +130,7 @@ class SafeHttpClient:
         host = (parts.hostname or "").rstrip(".")
         if not host:
             raise NetworkError(f"URL has no host: {url!r}")
-        if not _is_ip(host):
+        if not is_ip_address(host):
             try:
                 host = parse_target(host).ascii_hostname
             except InvalidTargetError as exc:
@@ -205,14 +204,6 @@ def _read_body(
         chunks.append(chunk)
         size += len(chunk)
     return b"".join(chunks)[:limit], True
-
-
-def _is_ip(text: str) -> bool:
-    try:
-        ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    return True
 
 
 def _reason(exc: BaseException | None) -> str:
