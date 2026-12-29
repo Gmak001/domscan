@@ -3,6 +3,9 @@ from __future__ import annotations
 import io
 import json
 import logging
+import subprocess
+import sys
+import time
 from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
@@ -227,3 +230,43 @@ def test_nxdomain_is_usage_error_with_empty_stdout(
     assert code == cli.EXIT_USAGE
     assert out == ""
     assert capsys.readouterr().err == "domscan: error: nope.invalid does not exist (NXDOMAIN)\n"
+
+
+STUCK_SCRIPT = """
+import sys, threading
+from domscan import cli
+from domscan.app import CheckRegistry, Ports, ScanOptions, run_checks
+from domscan.checks.base import BaseCheck
+from tests.fakes import FakeHttp, FakeResolver, FakeTls, FixedClock
+
+class Stuck(BaseCheck):
+    id = "dns.stuck"
+    group = "dns"
+    title = "stuck"
+
+    def run(self, ctx):
+        threading.Event().wait()
+
+def fake_run(domain, groups, options):
+    ports = Ports(FakeResolver(), FakeHttp(), FakeTls(), FixedClock())
+    options = ScanOptions(total_timeout=0.5)
+    return run_checks(domain, groups, options, ports=ports, registry=CheckRegistry([Stuck()]))
+
+cli.run_checks = fake_run
+sys.exit(cli.main(["example.com", "--json"]))
+"""
+
+
+def test_process_exits_after_total_timeout_with_stuck_worker() -> None:
+    root = Path(__file__).parent.parent
+    start = time.monotonic()
+    proc = subprocess.run(  # noqa: S603 - fixed interpreter and script
+        [sys.executable, "-c", STUCK_SCRIPT],
+        check=False,
+        cwd=root,
+        capture_output=True,
+        timeout=30,
+    )
+    assert time.monotonic() - start < 15
+    assert proc.returncode == cli.EXIT_RUNTIME
+    assert b"did not finish in time" in proc.stdout

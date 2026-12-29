@@ -6,7 +6,6 @@ import logging
 import threading
 import time
 from collections.abc import Iterable
-from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 
 from domscan.__about__ import __version__
@@ -147,21 +146,46 @@ def _check_options(target: Target, options: ScanOptions) -> CheckOptions:
 def _execute(
     checks: tuple[Check, ...], ctx: CheckContext, options: ScanOptions
 ) -> tuple[CheckResult, ...]:
-    executor = ThreadPoolExecutor(max_workers=max(1, options.max_workers))
-    try:
-        futures: list[Future[CheckResult]] = [executor.submit(run_one, c, ctx) for c in checks]
-        wait(futures, timeout=options.total_timeout)
-        return tuple(
-            _collect(future, check, options.total_timeout) for future, check in zip(futures, checks)
-        )
-    finally:
-        executor.shutdown(wait=False, cancel_futures=True)
+    """Run ``checks`` on daemon threads and wait at most ``options.total_timeout``.
+
+    Daemon threads matter: a check stuck in a blocking call must not keep the
+    process alive after the scan has returned. Checks not started by the
+    deadline are never started.
+    """
+    results: list[CheckResult | None] = [None] * len(checks)
+    lock = threading.Lock()
+    stop = threading.Event()
+    queue = list(range(len(checks)))
+
+    def worker() -> None:
+        while not stop.is_set():
+            with lock:
+                if not queue:
+                    return
+                index = queue.pop(0)
+            result = run_one(checks[index], ctx)
+            with lock:
+                results[index] = result
+
+    threads = [
+        threading.Thread(target=worker, name=f"domscan-check-{n}", daemon=True)
+        for n in range(min(max(1, options.max_workers), len(checks)))
+    ]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + options.total_timeout
+    for thread in threads:
+        thread.join(max(0.0, deadline - time.monotonic()))
+    stop.set()
+    with lock:
+        done = list(results)
+    return tuple(
+        result if result is not None else _unfinished(check, options.total_timeout)
+        for result, check in zip(done, checks)
+    )
 
 
-def _collect(future: Future[CheckResult], check: Check, limit: float) -> CheckResult:
-    if future.done() and not future.cancelled():
-        return future.result()
-    future.cancel()
+def _unfinished(check: Check, limit: float) -> CheckResult:
     finding = Finding(
         check.id,
         Severity.ERROR,

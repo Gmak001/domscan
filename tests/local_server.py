@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import socket
 import ssl
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +15,8 @@ from domscan.adapters.netguard import AddressPolicy
 
 DATA = Path(__file__).parent / "data"
 LOOPBACK = "127.0.0.1"
+DRIP_SECONDS = 5.0
+DRIP_INTERVAL = 0.05
 
 
 class LoopbackOnlyPolicy(AddressPolicy):
@@ -34,6 +38,20 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _drip(self, prefix: bytes) -> None:
+        """Send ``prefix``, then one byte every DRIP_INTERVAL for DRIP_SECONDS."""
+        end = time.monotonic() + DRIP_SECONDS
+        try:
+            # Send each byte at once; Nagle plus delayed ACK can hold them for 200 ms.
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            self.wfile.write(prefix)
+            while time.monotonic() < end:
+                self.wfile.write(b"a")
+                time.sleep(DRIP_INTERVAL)
+        except OSError:
+            pass
+        self.close_connection = True
+
     def _redirect(self, location: str) -> None:
         self._send(302, [("Location", location)])
 
@@ -54,6 +72,10 @@ class Handler(BaseHTTPRequestHandler):
             "/to-ok": lambda: self._redirect(f"http://site.test:{port}/ok"),
             "/many-headers": lambda: self._send(200, [(f"X-H{i}", "v") for i in range(150)]),
             "/fat-headers": lambda: self._send(200, [(f"X-F{i}", "v" * 15000) for i in range(3)]),
+            "/drip-headers": lambda: self._drip(b"HTTP/1.1 200 OK\r\nX-Slow: "),
+            "/drip-body": lambda: self._drip(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
+            ),
             "/evil-header": lambda: self._send(200, [("X-Evil", "nginx/1.0 \x1b]0;pwned\x07")]),
         }
         if path.startswith("/chain/"):

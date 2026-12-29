@@ -9,12 +9,13 @@ verified.
 from __future__ import annotations
 
 import http.client
+import io
 import logging
 import socket
 import ssl
 import time
 from dataclasses import dataclass
-from typing import Callable
+from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 
 from domscan.__about__ import __version__
@@ -46,23 +47,110 @@ class _Url:
     text: str
 
 
+def _remaining(deadline: float, timeout: float) -> float:
+    """Per-operation timeout: ``timeout``, cut to the time left before ``deadline``."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise socket.timeout("deadline exceeded")
+    return min(timeout, left)
+
+
+class _DeadlineSocket:
+    """Socket wrapper that re-arms the timeout before every send and receive.
+
+    A plain socket timeout applies to each call separately, so a peer that sends
+    one byte at a time never triggers it. Capping each call at the time left
+    before the request's deadline bounds the whole exchange, status line and
+    headers included. Like :meth:`socket.socket.makefile`, open readers keep the
+    socket open after :meth:`close` until they are closed too.
+    """
+
+    def __init__(self, sock: socket.socket, deadline: float, timeout: float) -> None:
+        self._sock = sock
+        self._deadline = deadline
+        self._timeout = timeout
+        self._readers = 0
+        self._closed = False
+
+    def _arm(self) -> None:
+        self._sock.settimeout(_remaining(self._deadline, self._timeout))
+
+    def sendall(self, data: Any, flags: int = 0) -> None:
+        self._arm()
+        self._sock.sendall(data, flags)
+
+    def recv_into(self, buffer: Any, nbytes: int = 0, flags: int = 0) -> int:
+        self._arm()
+        return self._sock.recv_into(buffer, nbytes, flags)
+
+    def makefile(self, mode: str = "rb", *args: Any, **kwargs: Any) -> io.BufferedReader:
+        if mode != "rb":
+            raise ValueError(f"unsupported mode {mode!r}")
+        self._readers += 1
+        return io.BufferedReader(_DeadlineReader(self))
+
+    def release(self) -> None:
+        """Called by a reader when it closes."""
+        self._readers -= 1
+        if self._closed and self._readers <= 0:
+            self._sock.close()
+
+    def close(self) -> None:
+        self._closed = True
+        if self._readers <= 0:
+            self._sock.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._sock, name)
+
+
+class _DeadlineReader(io.RawIOBase):
+    def __init__(self, sock: _DeadlineSocket) -> None:
+        self._sock = sock
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        return self._sock.recv_into(buffer)
+
+    def close(self) -> None:
+        if not self.closed:
+            super().close()
+            self._sock.release()
+
+
 class _PinnedConnection(http.client.HTTPConnection):
-    """HTTP(S) connection to a fixed IP; Host header and SNI use ``host``."""
+    """HTTP(S) connection to a fixed IP; Host header and SNI use ``host``.
+
+    Every socket operation, including the TLS handshake, is bounded by ``deadline``.
+    """
 
     def __init__(
-        self, host: str, address: str, port: int, timeout: float, context: ssl.SSLContext | None
+        self,
+        host: str,
+        address: str,
+        port: int,
+        timeout: float,
+        context: ssl.SSLContext | None,
+        *,
+        deadline: float,
     ) -> None:
         super().__init__(host, port, timeout=timeout)
         self._address = address
         self._tls = context
+        self._op_timeout = timeout
+        self._deadline = deadline
         if context is not None:
             self.default_port = 443
 
     def connect(self) -> None:
-        sock = socket.create_connection((self._address, self.port), self.timeout)
+        timeout = _remaining(self._deadline, self._op_timeout)
+        sock = socket.create_connection((self._address, self.port), timeout)
         if self._tls is not None:
+            sock.settimeout(_remaining(self._deadline, self._op_timeout))
             sock = self._tls.wrap_socket(sock, server_hostname=self.host)
-        self.sock = sock
+        self.sock = _DeadlineSocket(sock, self._deadline, self._op_timeout)
 
 
 class SafeHttpClient:
@@ -161,7 +249,9 @@ class SafeHttpClient:
 
     def _fetch_from(self, url: _Url, address: str, deadline: float, limit: int) -> HttpResponse:
         context = self._tls_context() if url.scheme == "https" else None
-        conn = _PinnedConnection(url.host, address, url.port, self._timeout, context)
+        conn = _PinnedConnection(
+            url.host, address, url.port, self._timeout, context, deadline=deadline
+        )
         try:
             conn.request(
                 "GET",
@@ -190,7 +280,11 @@ class SafeHttpClient:
 def _read_body(
     response: http.client.HTTPResponse, deadline: float, limit: int
 ) -> tuple[bytes, bool]:
-    """Read at most ``limit`` bytes; stop early (truncated) when the deadline passes."""
+    """Read at most ``limit`` bytes; stop early (truncated) when the deadline passes.
+
+    ``read1`` returns what one socket read delivers instead of waiting for the
+    full count, so bytes already received are kept when the deadline hits.
+    """
     if limit == 0:
         return b"", True
     chunks: list[bytes] = []
@@ -198,7 +292,12 @@ def _read_body(
     while size <= limit:
         if time.monotonic() > deadline:
             return b"".join(chunks)[:limit], True
-        chunk = response.read(min(_CHUNK, limit + 1 - size))
+        try:
+            chunk = response.read1(min(_CHUNK, limit + 1 - size))
+        except socket.timeout:
+            if time.monotonic() < deadline:
+                raise
+            return b"".join(chunks)[:limit], True
         if not chunk:
             return b"".join(chunks), False
         chunks.append(chunk)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -10,7 +11,7 @@ from domscan.adapters.http_safe import SafeHttpClient
 from domscan.domain import CheckResult, Finding, NetworkError, Report, Severity, Target
 from domscan.report import TextRenderer, render_json, sanitize
 from tests.fakes import FakeResolver
-from tests.local_server import LOOPBACK, LoopbackOnlyPolicy, serve
+from tests.local_server import DRIP_SECONDS, LOOPBACK, LoopbackOnlyPolicy, serve
 
 
 def _client(max_body: int = 1_048_576) -> SafeHttpClient:
@@ -111,3 +112,27 @@ def _report(*findings: Finding) -> Report:
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
     result = CheckResult(findings[0].check_id, "headers", "t", findings)
     return Report(Target("example.com", "example.com"), now, now, (result,), "0")
+
+
+def _slow_client() -> SafeHttpClient:
+    dns = FakeResolver().add("site.test", "A", LOOPBACK)
+    return SafeHttpClient(dns, LoopbackOnlyPolicy(), timeout=0.5)
+
+
+def test_dripped_headers_hit_the_deadline() -> None:
+    with serve() as port:
+        start = time.monotonic()
+        with pytest.raises(NetworkError):
+            _slow_client().get(f"http://site.test:{port}/drip-headers")
+        elapsed = time.monotonic() - start
+    assert elapsed < DRIP_SECONDS / 2
+
+
+def test_dripped_body_is_truncated_at_the_deadline() -> None:
+    with serve() as port:
+        start = time.monotonic()
+        response = _slow_client().get(f"http://site.test:{port}/drip-body")
+        elapsed = time.monotonic() - start
+    assert response.truncated
+    assert 0 < len(response.body) < 100_000
+    assert elapsed < DRIP_SECONDS / 2
