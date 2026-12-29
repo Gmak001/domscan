@@ -8,6 +8,7 @@ from domscan.checks.headers import (
     CookieFlagsCheck,
     CspCheck,
     FrameOptionsCheck,
+    HomepageStatusCheck,
     HstsCheck,
     PermissionsPolicyCheck,
     ReferrerPolicyCheck,
@@ -213,3 +214,21 @@ def test_parse_set_cookie() -> None:
     assert not cookie.http_only
     assert cookie.same_site == "strict"
     assert "abc" not in repr(cookie)
+
+
+# ------------------------------------------------------------------ homepage status
+
+
+@pytest.mark.parametrize("status", [403, 404, 500, 503])
+def test_homepage_error_status_is_warned(status: int) -> None:
+    response = HttpResponse("https://example.com/", status, ())
+    findings = HomepageStatusCheck().evaluate(response)
+    assert severities(findings) == [Severity.WARN]
+    assert f"HTTP {status}" in findings[0].title
+    assert "error or block page" in findings[0].detail
+
+
+@pytest.mark.parametrize("status", [200, 204])
+def test_homepage_success_status_is_info(status: int) -> None:
+    findings = HomepageStatusCheck().evaluate(HttpResponse("https://example.com/", status, ()))
+    assert severities(findings) == [Severity.INFO]

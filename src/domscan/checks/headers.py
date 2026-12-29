@@ -38,6 +38,26 @@ class _HeaderCheck(BaseCheck):
         raise NotImplementedError
 
 
+class HomepageStatusCheck(_HeaderCheck):
+    """HTTP status of the final homepage response the other header checks use."""
+
+    id = "headers.homepage_status"
+    title = "Homepage status"
+
+    def evaluate(self, response: HttpResponse) -> list[Finding]:
+        """Warn when the homepage did not answer with a 2xx status."""
+        if 200 <= response.status < 300:
+            return [self.info(f"Homepage returned HTTP {response.status}")]
+        return [
+            self.warn(
+                f"Homepage returned HTTP {response.status}",
+                f"{response.url} did not return a 2xx status, so the header results may "
+                "describe an error or block page rather than the site itself.",
+                "Check that the homepage loads normally for clients outside your network.",
+            )
+        ]
+
+
 class HstsCheck(_HeaderCheck):
     """Strict-Transport-Security."""
 
@@ -425,6 +445,7 @@ class CookieFlagsCheck(_HeaderCheck):
 
 
 HEADER_CHECKS: tuple[type[BaseCheck], ...] = (
+    HomepageStatusCheck,
     HstsCheck,
     CspCheck,
     ContentTypeOptionsCheck,
