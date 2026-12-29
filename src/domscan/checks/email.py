@@ -66,7 +66,12 @@ class _SpfWalk:
     lookups: int = 0
     queries: int = 0
     problems: list[str] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
     visited: set[str] = field(default_factory=set)
+
+
+class _BrokenRedirectError(Exception):
+    """The redirect= chain cannot be evaluated (loop, depth, or not one record)."""
 
 
 class SpfCheck(BaseCheck):
@@ -119,9 +124,20 @@ class SpfCheck(BaseCheck):
         record = parse_spf(records[0])
         walk = _SpfWalk(ctx.dns, visited={ctx.domain})
         walk.lookups = self._count_lookups(walk, record, depth=0)
-        findings = [self._qualifier_finding(record, walk, records[0])]
+        findings = []
+        qualifier = self._qualifier_finding(record, ctx.domain, walk, records[0])
+        if qualifier is not None:
+            findings.append(qualifier)
         findings.append(self._lookup_finding(walk))
         findings.extend(self._syntax_findings(record, walk))
+        if walk.failures:
+            findings.append(
+                self.finding(
+                    Severity.ERROR,
+                    "SPF could not be fully checked",
+                    "; ".join(dict.fromkeys(walk.failures)),
+                )
+            )
         return findings
 
     def _count_lookups(self, walk: _SpfWalk, record: SpfRecord, depth: int) -> int:
@@ -149,7 +165,7 @@ class SpfCheck(BaseCheck):
         try:
             child_records = fetch_spf_records(walk.dns, domain)
         except DnsLookupError as exc:
-            walk.problems.append(f"lookup of {domain} failed: {exc}")
+            walk.failures.append(f"lookup of {domain} failed: {exc}")
             return 0
         if len(child_records) != 1:
             walk.problems.append(
@@ -161,19 +177,48 @@ class SpfCheck(BaseCheck):
         walk.visited.discard(domain)
         return result
 
-    def _effective_qualifier(self, record: SpfRecord, dns: DnsResolver) -> str | None:
-        if record.all_qualifier is not None or record.redirect is None:
-            return record.all_qualifier
-        if has_macro(record.redirect):
-            return None
-        try:
-            targets = fetch_spf_records(dns, record.redirect.lower().rstrip("."))
-        except DnsLookupError:
-            return None
-        return parse_spf(targets[0]).all_qualifier if len(targets) == 1 else None
+    def _effective_qualifier(self, record: SpfRecord, domain: str, dns: DnsResolver) -> str | None:
+        """Qualifier of ``all``, following redirect= within the depth and loop limits.
 
-    def _qualifier_finding(self, record: SpfRecord, walk: _SpfWalk, raw: str) -> Finding:
-        qualifier = self._effective_qualifier(record, walk.dns)
+        Raises DnsLookupError if a lookup fails and _BrokenRedirectError if the chain
+        loops, is too deep or reaches a name without exactly one SPF record.
+        """
+        visited = {domain}
+        for _ in range(SPF_MAX_DEPTH):
+            if record.all_qualifier is not None or record.redirect is None:
+                return record.all_qualifier
+            target = record.redirect.lower().rstrip(".")
+            if has_macro(target):
+                return None
+            if target in visited:
+                raise _BrokenRedirectError(f"redirect loop: {target} is referenced more than once")
+            visited.add(target)
+            try:
+                targets = fetch_spf_records(dns, target)
+            except DnsLookupError as exc:
+                raise DnsLookupError(f"lookup of {target} failed: {exc}") from exc
+            if len(targets) != 1:
+                raise _BrokenRedirectError(
+                    f"redirect target {target} has {len(targets) or 'no'} SPF record(s)"
+                )
+            record = parse_spf(targets[0])
+        raise _BrokenRedirectError(f"more than {SPF_MAX_DEPTH} nested redirects")
+
+    def _qualifier_finding(
+        self, record: SpfRecord, domain: str, walk: _SpfWalk, raw: str
+    ) -> Finding | None:
+        try:
+            qualifier = self._effective_qualifier(record, domain, walk.dns)
+        except DnsLookupError as exc:
+            walk.failures.append(str(exc))
+            return None
+        except _BrokenRedirectError as exc:
+            return self.fail(
+                "SPF redirect chain is broken",
+                f"{exc}. Receivers treat this as a permanent error.",
+                "Point redirect= at a domain with exactly one SPF record that ends in -all.",
+                (raw,),
+            )
         if qualifier is None:
             return self.fail(
                 "SPF has no all mechanism",
@@ -191,6 +236,11 @@ class SpfCheck(BaseCheck):
                 "Receivers stop at 10 lookups and treat the result as a permanent error.",
                 "Remove unused include: entries, replace a/mx with ip4/ip6 ranges, "
                 "or flatten nested includes.",
+            )
+        if walk.failures:
+            return self.info(
+                f"SPF uses at least {walk.lookups} of {SPF_LOOKUP_LIMIT} DNS lookups",
+                "Not every include could be resolved, so the count is incomplete.",
             )
         return self.passed(f"SPF uses {walk.lookups} of {SPF_LOOKUP_LIMIT} DNS lookups")
 

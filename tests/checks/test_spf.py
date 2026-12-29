@@ -5,7 +5,7 @@ import pytest
 from domscan.checks.email import SpfCheck
 from domscan.checks.spf_parser import is_spf_record, parse_spf
 from domscan.domain import Severity
-from tests.checks.helpers import titles, worst
+from tests.checks.helpers import severities, titles, worst
 from tests.fakes import FakeResolver, make_ctx
 
 
@@ -152,3 +152,54 @@ def test_parser_details() -> None:
 )
 def test_is_spf_record(text: str, expected: bool) -> None:
     assert is_spf_record(text) is expected
+
+
+def test_nested_redirects_are_followed() -> None:
+    dns = (
+        FakeResolver()
+        .add("example.com", "TXT", "v=spf1 redirect=_spf.example.com")
+        .add("_spf.example.com", "TXT", "v=spf1 redirect=_spf2.example.net")
+        .add("_spf2.example.net", "TXT", "v=spf1 ip4:192.0.2.1 -all")
+    )
+    findings = _run(dns)
+    assert findings[0].severity is Severity.PASS
+    assert "-all" in findings[0].title
+
+
+def test_redirect_lookup_failure_is_error_not_missing_all() -> None:
+    dns = (
+        FakeResolver()
+        .add("example.com", "TXT", "v=spf1 redirect=_spf.example.com")
+        .add("_spf.example.com", "TXT", "v=spf1 redirect=broken.test")
+    )
+    dns.failing.add("broken.test")
+    findings = _run(dns)
+    assert "no all mechanism" not in titles(findings)
+    errors = [f for f in findings if f.severity is Severity.ERROR]
+    assert len(errors) == 1
+    assert "lookup of broken.test failed" in errors[0].detail
+
+
+def test_include_lookup_failure_is_error() -> None:
+    dns = FakeResolver().add("example.com", "TXT", "v=spf1 include:broken.test -all")
+    dns.failing.add("broken.test")
+    findings = _run(dns)
+    assert Severity.ERROR in severities(findings)
+    assert "SPF record has errors" not in titles(findings)
+
+
+def test_redirect_loop_is_not_reported_as_missing_all() -> None:
+    dns = (
+        FakeResolver()
+        .add("example.com", "TXT", "v=spf1 redirect=a.example.net")
+        .add("a.example.net", "TXT", "v=spf1 redirect=example.com")
+    )
+    findings = _run(dns)
+    assert "no all mechanism" not in titles(findings)
+    assert "loop" in " ".join(f.title + f.detail for f in findings)
+
+
+def test_lookup_count_is_not_passed_when_incomplete() -> None:
+    dns = FakeResolver().add("example.com", "TXT", "v=spf1 include:broken.test -all")
+    dns.failing.add("broken.test")
+    assert "at least 1 of 10" in titles(_run(dns))
