@@ -15,12 +15,21 @@ import logging
 
 from domscan.__about__ import __version__
 from domscan.app import Ports, ScanOptions, run_checks
-from domscan.domain import CheckResult, Finding, InvalidTargetError, Report, Severity, Target
+from domscan.domain import (
+    CheckResult,
+    DomainNotFoundError,
+    Finding,
+    InvalidTargetError,
+    Report,
+    Severity,
+    Target,
+)
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "CheckResult",
+    "DomainNotFoundError",
     "Finding",
     "InvalidTargetError",
     "Ports",

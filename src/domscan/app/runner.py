@@ -19,7 +19,7 @@ from domscan.adapters import (
 )
 from domscan.app.registry import CheckRegistry, default_registry, resolve_groups
 from domscan.checks.base import Check, CheckContext, CheckOptions
-from domscan.domain.errors import DomscanError, InvalidTargetError
+from domscan.domain.errors import DomainNotFoundError, DomscanError, InvalidTargetError
 from domscan.domain.models import CheckResult, Finding, Report, Severity, Target
 from domscan.domain.target import parse_selector, parse_subdomain, parse_target
 from domscan.ports import Clock, DnsAnswer, DnsResolver, HttpClient, TlsInspector
@@ -101,8 +101,10 @@ def run_checks(
 ) -> Report:
     """Run passive checks against ``domain`` and return a :class:`Report`.
 
-    Raises :class:`domscan.domain.InvalidTargetError` for invalid input. Network
-    failures never raise: they become ERROR findings on the affected checks.
+    Raises :class:`domscan.domain.InvalidTargetError` for invalid input and
+    :class:`domscan.domain.DomainNotFoundError` if the target does not exist in
+    DNS (NXDOMAIN). Other network failures never raise: they become ERROR
+    findings on the affected checks.
     """
     options = options or ScanOptions()
     target = domain if isinstance(domain, Target) else parse_target(domain)
@@ -111,9 +113,27 @@ def run_checks(
     checks = (registry or default_registry()).select(selected_groups)
     ports = ports or default_ports(options)
     ctx = CheckContext(target, ports.dns, ports.http, ports.tls, ports.clock, check_options)
+    _require_existing(ctx.dns, ctx.domain)
     started = ports.clock.now()
     results = _execute(checks, ctx, options)
     return Report(target, started, ports.clock.now(), results, __version__, selected_groups)
+
+
+def _require_existing(dns: DnsResolver, name: str) -> None:
+    """Raise DomainNotFoundError if ``name`` is NXDOMAIN.
+
+    NXDOMAIN on the A query can also mean the name is a CNAME whose target is
+    missing, so the name's own CNAME is queried before giving up. A lookup
+    that fails (timeout, SERVFAIL) is not proof of absence: the scan goes on.
+    """
+    try:
+        if dns.resolve(name, "A").status != "nxdomain":
+            return
+        if dns.resolve(name, "CNAME").status != "nxdomain":
+            return
+    except DomscanError:
+        return
+    raise DomainNotFoundError(f"{name} does not exist (NXDOMAIN)")
 
 
 def _check_options(target: Target, options: ScanOptions) -> CheckOptions:

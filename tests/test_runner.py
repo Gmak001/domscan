@@ -12,6 +12,7 @@ from domscan.checks.base import BaseCheck, CheckContext
 from domscan.domain import (
     ALL_GROUPS,
     DnsLookupError,
+    DomainNotFoundError,
     Finding,
     Group,
     InvalidTargetError,
@@ -180,3 +181,36 @@ def test_run_one_measures_duration() -> None:
     result = run_one(_Static(), make_ctx())
     assert result.duration_ms >= 0
     assert result.title == "static"
+
+
+def test_nxdomain_target_raises_before_any_check_runs() -> None:
+    dns = FakeResolver(nxdomain={"nope.invalid"})
+    with pytest.raises(DomainNotFoundError, match=r"nope\.invalid does not exist \(NXDOMAIN\)"):
+        run_checks("nope.invalid", ports=_ports(dns))
+    assert dns.queries == [("nope.invalid", "A"), ("nope.invalid", "CNAME")]
+
+
+def test_nodata_target_is_scanned() -> None:
+    dns = FakeResolver().add("mail-only.example", "MX", "10 mx.example.net.")
+    report = run_checks("mail-only.example", ["email"], ports=_ports(dns))
+    assert report.results
+
+
+def test_dns_failure_on_target_is_not_reported_as_missing() -> None:
+    dns = FakeResolver(failing={"example.com"})
+    report = run_checks("example.com", ["email"], ports=_ports(dns))
+    assert report.results
+
+
+def test_cname_to_missing_name_is_scanned() -> None:
+    dns = FakeResolver(nxdomain={"old.example.com"})
+    dns.add("old.example.com", "CNAME", "gone.example.net.")
+    report = run_checks("old.example.com", ["dns"], ports=_ports(dns))
+    assert report.results
+
+
+def test_existence_lookup_uses_the_scan_cache() -> None:
+    inner = FakeResolver()
+    ports = Ports(CachingResolver(inner), FakeHttp(), FakeTls(), FixedClock())
+    run_checks("example.com", ports=ports)
+    assert inner.queries.count(("example.com", "A")) == 1

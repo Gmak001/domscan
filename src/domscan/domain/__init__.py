@@ -3,6 +3,7 @@
 from domscan.domain.errors import (
     BlockedAddressError,
     DnsLookupError,
+    DomainNotFoundError,
     DomscanError,
     InvalidTargetError,
     NetworkError,
@@ -25,6 +26,7 @@ __all__ = [
     "BlockedAddressError",
     "CheckResult",
     "DnsLookupError",
+    "DomainNotFoundError",
     "DomscanError",
     "Finding",
     "Group",

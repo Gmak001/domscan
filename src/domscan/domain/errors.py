@@ -11,6 +11,10 @@ class InvalidTargetError(DomscanError, ValueError):
     """The input is not an acceptable hostname."""
 
 
+class DomainNotFoundError(DomscanError):
+    """The target name does not exist in DNS (NXDOMAIN)."""
+
+
 class NetworkError(DomscanError):
     """A network operation failed (timeout, refused, protocol error)."""
 

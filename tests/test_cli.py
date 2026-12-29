@@ -205,3 +205,25 @@ def test_debug_enables_logging(captured: dict[str, Any]) -> None:
     _run("example.com", "--dns", "--debug")
     assert len(logger.handlers) == handlers
     logger.setLevel(logging.NOTSET)
+
+
+@pytest.fixture
+def missing_domain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Route run_checks to a resolver that answers NXDOMAIN for nope.invalid."""
+
+    def fake_run(domain: str, groups: Iterable[str], options: ScanOptions) -> Report:
+        dns = FakeResolver(nxdomain={"nope.invalid"})
+        ports = Ports(dns, FakeHttp(), FakeTls(), FixedClock())
+        return real_run_checks(domain, groups, options, ports=ports)
+
+    monkeypatch.setattr(cli, "run_checks", fake_run)
+
+
+@pytest.mark.parametrize("extra", [[], ["--json"]])
+def test_nxdomain_is_usage_error_with_empty_stdout(
+    extra: list[str], missing_domain: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out = _run("nope.invalid", *extra)
+    assert code == cli.EXIT_USAGE
+    assert out == ""
+    assert capsys.readouterr().err == "domscan: error: nope.invalid does not exist (NXDOMAIN)\n"

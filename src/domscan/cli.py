@@ -12,7 +12,14 @@ from typing import TextIO
 
 from domscan.__about__ import __version__
 from domscan.app import ScanOptions, run_checks
-from domscan.domain import ALL_GROUPS, DomscanError, InvalidTargetError, Report, Severity
+from domscan.domain import (
+    ALL_GROUPS,
+    DomainNotFoundError,
+    DomscanError,
+    InvalidTargetError,
+    Report,
+    Severity,
+)
 from domscan.report import TextRenderer, render_json
 
 EXIT_OK = 0
@@ -121,7 +128,7 @@ def main(argv: Sequence[str] | None = None, stdout: TextIO | None = None) -> int
     )
     try:
         report = run_checks(args.domain, selected, options)
-    except InvalidTargetError as exc:
+    except (InvalidTargetError, DomainNotFoundError) as exc:
         err.write(f"domscan: error: {exc}\n")
         return EXIT_USAGE
     except DomscanError as exc:

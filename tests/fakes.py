@@ -15,8 +15,9 @@ NOW = datetime(2026, 6, 1, 12, 0, tzinfo=timezone.utc)
 
 @dataclass
 class FakeResolver:
-    """Records keyed by (name, rtype). Names in ``nxdomain`` return NXDOMAIN;
-    names in ``failing`` raise DnsLookupError."""
+    """Records keyed by (name, rtype). Names in ``failing`` raise DnsLookupError.
+    Names in ``nxdomain`` return NXDOMAIN for every type that has no record, as
+    a resolver does for a CNAME whose target is missing."""
 
     records: dict[tuple[str, str], list[str]] = field(default_factory=dict)
     nxdomain: set[str] = field(default_factory=set)
@@ -31,11 +32,11 @@ class FakeResolver:
         self.queries.append((name, rtype))
         if name in self.failing:
             raise DnsLookupError(f"SERVFAIL for {name}")
-        if name in self.nxdomain:
-            return DnsAnswer(name, rtype, "nxdomain")
         values = self.records.get((name, rtype.upper()))
         if values:
             return DnsAnswer(name, rtype, "ok", tuple(values))
+        if name in self.nxdomain:
+            return DnsAnswer(name, rtype, "nxdomain")
         return DnsAnswer(name, rtype, "nodata")
 
 
