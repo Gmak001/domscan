@@ -26,6 +26,8 @@ EXIT_OK = 0
 EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_RUNTIME = 3
+EXIT_INTERRUPTED = 130  # 128 + SIGINT
+EXIT_BROKEN_PIPE = 141  # 128 + SIGPIPE
 MIN_TIMEOUT = 1.0
 MAX_TIMEOUT = 120.0
 
@@ -35,7 +37,8 @@ _DESCRIPTION = (
 )
 _EPILOG = (
     "Only check domains you own or are authorized to assess. "
-    "Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 network/runtime error."
+    "Exit codes: 0 ok, 1 findings at or above --fail-on, 2 usage error, 3 network/runtime error, "
+    "130 interrupted, 141 output pipe closed."
 )
 
 
@@ -113,6 +116,28 @@ def exit_code(report: Report, fail_on: str) -> int:
 def main(argv: Sequence[str] | None = None, stdout: TextIO | None = None) -> int:
     """Entry point. Returns the process exit code."""
     out = stdout or sys.stdout
+    try:
+        return _main(argv, out)
+    except KeyboardInterrupt:
+        sys.stderr.write("domscan: interrupted\n")
+        return EXIT_INTERRUPTED
+    except BrokenPipeError:
+        _discard_stdout(out)
+        return EXIT_BROKEN_PIPE
+
+
+def _discard_stdout(out: TextIO) -> None:
+    """Point a closed stdout at the null device so the flush at exit stays quiet."""
+    if out is not sys.stdout:
+        return
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError):
+        pass
+
+
+def _main(argv: Sequence[str] | None, out: TextIO) -> int:
     err = sys.stderr
     try:
         args = build_parser().parse_args(argv)

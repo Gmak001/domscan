@@ -270,3 +270,29 @@ def test_process_exits_after_total_timeout_with_stuck_worker() -> None:
     assert time.monotonic() - start < 15
     assert proc.returncode == cli.EXIT_RUNTIME
     assert b"did not finish in time" in proc.stdout
+
+
+class _ClosedPipe(io.StringIO):
+    def write(self, s: str) -> int:
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+def test_broken_pipe_exits_quietly(
+    captured: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = cli.main(["example.com", "--dns"], stdout=_ClosedPipe())
+    assert code == cli.EXIT_BROKEN_PIPE
+    assert capsys.readouterr().err == ""
+
+
+def test_ctrl_c_exits_without_traceback(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def interrupted(*args: object) -> Report:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "run_checks", interrupted)
+    code, out = _run("example.com")
+    assert code == cli.EXIT_INTERRUPTED
+    assert out == ""
+    assert capsys.readouterr().err == "domscan: interrupted\n"
