@@ -11,6 +11,7 @@ from domscan.ports import CertInfo
 
 EXPIRY_WARN_DAYS = 30
 _TLS: Group = "tls"
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 
 def hostname_matches(hostname: str, pattern: str) -> bool:
@@ -164,10 +165,24 @@ class HttpsRedirectCheck(BaseCheck):
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         """Fetch http:// and inspect where it ends up."""
+        url = f"http://{ctx.domain}/"
         try:
-            response = ctx.http.get(f"http://{ctx.domain}/")
+            response = ctx.http.get(url, follow_redirects=False, max_body=0)
         except NetworkError as exc:
             return [self.info("Plain HTTP is not served", str(exc))]
+        if response.status in _REDIRECT_STATUSES:
+            location = response.header("Location") or ""
+            try:
+                response = ctx.http.get(url, max_body=0)
+            except NetworkError as exc:
+                return [
+                    self.warn(
+                        "HTTP redirect could not be followed",
+                        f"{url} answered {response.status} to {location or '(no Location)'}, "
+                        f"but following it failed: {exc}",
+                        "Make the redirect lead to a working HTTPS page.",
+                    )
+                ]
         chain = (*response.redirect_chain, response.url)
         evidence = (" -> ".join(chain[:6]),)
         if urlsplit(response.url).scheme != "https":

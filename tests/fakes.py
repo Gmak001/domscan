@@ -42,10 +42,14 @@ class FakeResolver:
 
 @dataclass
 class FakeHttp:
-    """Responses keyed by URL. URLs in ``errors`` raise the given exception."""
+    """Responses keyed by URL. URLs in ``errors`` raise the given exception.
+    ``unfollowed`` holds responses returned when ``follow_redirects`` is False,
+    before ``errors`` is consulted, to fake a first hop that answers and a later
+    hop that fails."""
 
     responses: dict[str, HttpResponse] = field(default_factory=dict)
     errors: dict[str, Exception] = field(default_factory=dict)
+    unfollowed: dict[str, HttpResponse] = field(default_factory=dict)
     requested: list[str] = field(default_factory=list)
 
     def add(
@@ -68,6 +72,8 @@ class FakeHttp:
         self, url: str, *, follow_redirects: bool = True, max_body: int | None = None
     ) -> HttpResponse:
         self.requested.append(url)
+        if not follow_redirects and url in self.unfollowed:
+            return self.unfollowed[url]
         if url in self.errors:
             raise self.errors[url]
         if url in self.responses:

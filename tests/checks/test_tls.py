@@ -12,8 +12,8 @@ from domscan.checks.tls import (
     LegacyProtocolCheck,
     hostname_matches,
 )
-from domscan.domain import NetworkError, Severity
-from domscan.ports import CertInfo, TlsProbe
+from domscan.domain import NetworkError, Severity, TooManyRedirectsError
+from domscan.ports import CertInfo, HttpResponse, TlsProbe
 from tests.checks.helpers import severities
 from tests.fakes import NOW, FakeHttp, FakeTls, make_ctx
 
@@ -149,3 +149,23 @@ def test_http_not_served() -> None:
 def test_aware_datetimes_used() -> None:
     assert _cert().not_after.tzinfo is timezone.utc
     assert isinstance(NOW, datetime)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        NetworkError("TLS error for example.com: certificate has expired"),
+        TooManyRedirectsError("redirect loop at https://example.com/"),
+    ],
+)
+def test_https_redirect_later_hop_failure_is_reported(error: NetworkError) -> None:
+    http = FakeHttp()
+    http.unfollowed["http://example.com/"] = HttpResponse(
+        "http://example.com/", 301, (("Location", "https://example.com/"),)
+    )
+    http.errors["http://example.com/"] = error
+    findings = HttpsRedirectCheck().run(make_ctx(http=http))
+    assert severities(findings) == [Severity.WARN]
+    assert "not served" not in findings[0].title
+    assert "could not be followed" in findings[0].title
+    assert str(error) in findings[0].detail
