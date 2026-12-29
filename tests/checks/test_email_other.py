@@ -341,3 +341,60 @@ def test_parked_not_locked_down() -> None:
 def test_parked_skipped_when_mx_exists() -> None:
     dns = FakeResolver().add("example.com", "MX", "10 mx.example.com")
     assert severities(ParkedDomainCheck().run(make_ctx(dns=dns))) == [Severity.INFO]
+
+
+# ------------------------------------------------------------------ DMARC inheritance
+
+
+def test_dmarc_inherits_parent_subdomain_policy() -> None:
+    dns = FakeResolver().add(
+        DMARC, "TXT", "v=DMARC1; p=reject; sp=quarantine; rua=mailto:d@example.com"
+    )
+    findings = DmarcCheck().run(make_ctx("mail.example.com", dns=dns))
+    assert findings[0].severity is Severity.PASS
+    assert "quarantine" in findings[0].title
+    assert "inherited from example.com" in findings[0].title
+
+
+def test_dmarc_inherits_parent_p_without_sp_and_stops_at_two_labels() -> None:
+    dns = FakeResolver().add(DMARC, "TXT", "v=DMARC1; p=none; rua=mailto:d@example.com")
+    findings = DmarcCheck().run(make_ctx("a.b.example.com", dns=dns))
+    assert findings[0].severity is Severity.WARN
+    assert "inherited from example.com" in findings[0].title
+    dmarc_queries = [name for name, rtype in dns.queries if name.startswith("_dmarc.")]
+    assert dmarc_queries == ["_dmarc.a.b.example.com", "_dmarc.b.example.com", DMARC]
+
+
+def test_dmarc_missing_everywhere_does_not_query_the_tld() -> None:
+    dns = FakeResolver()
+    findings = DmarcCheck().run(make_ctx("a.example.com", dns=dns))
+    assert titles(findings) == "No DMARC record"
+    assert ("_dmarc.com", "TXT") not in dns.queries
+
+
+def test_dmarc_own_record_wins_over_parent() -> None:
+    dns = (
+        FakeResolver()
+        .add(DMARC, "TXT", "v=DMARC1; p=reject")
+        .add("_dmarc.mail.example.com", "TXT", "v=DMARC1; p=none")
+    )
+    findings = DmarcCheck().run(make_ctx("mail.example.com", dns=dns))
+    assert findings[0].severity is Severity.WARN
+    assert "inherited" not in findings[0].title
+
+
+def test_parked_uses_inherited_subdomain_policy() -> None:
+    locked = (
+        FakeResolver()
+        .add("sub.example.com", "TXT", "v=spf1 -all")
+        .add(DMARC, "TXT", "v=DMARC1; p=none; sp=reject")
+    )
+    findings = ParkedDomainCheck().run(make_ctx("sub.example.com", dns=locked))
+    assert severities(findings) == [Severity.PASS]
+    open_sub = (
+        FakeResolver()
+        .add("sub.example.com", "TXT", "v=spf1 -all")
+        .add(DMARC, "TXT", "v=DMARC1; p=reject; sp=none")
+    )
+    findings = ParkedDomainCheck().run(make_ctx("sub.example.com", dns=open_sub))
+    assert severities(findings) == [Severity.WARN]

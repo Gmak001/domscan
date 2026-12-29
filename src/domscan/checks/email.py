@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 from domscan.checks.base import BaseCheck, CheckContext, parse_tag_list, txt_records_with_prefix
+from domscan.checks.dns import parent_domains
 from domscan.checks.spf_parser import SpfRecord, has_macro, is_spf_record, parse_spf
 from domscan.domain import der
 from domscan.domain.errors import DnsLookupError, NetworkError
@@ -223,6 +224,39 @@ def fetch_dmarc(dns: DnsResolver, domain: str) -> tuple[str, ...]:
     return txt_records_with_prefix(dns, f"_dmarc.{domain}", "v=DMARC1")
 
 
+@dataclass(frozen=True)
+class DmarcLookup:
+    """DMARC records that apply to a domain and the domain they were found at."""
+
+    domain: str
+    owner: str
+    records: tuple[str, ...]
+
+    @property
+    def inherited(self) -> bool:
+        """True if the records belong to a parent domain."""
+        return self.owner != self.domain
+
+    def policy(self, tags: dict[str, str]) -> str:
+        """Policy that applies to ``domain``: a parent's sp= if present, otherwise p=."""
+        if self.inherited and tags.get("sp"):
+            return tags["sp"].lower()
+        return tags.get("p", "").lower()
+
+
+def find_dmarc(dns: DnsResolver, domain: str) -> DmarcLookup:
+    """DMARC records at ``domain`` or, failing that, the closest parent with any.
+
+    Parents are tried up to two labels (see :func:`parent_domains`). If none has
+    a record, ``records`` is empty and ``owner`` is ``domain``.
+    """
+    for name in parent_domains(domain):
+        records = fetch_dmarc(dns, name)
+        if records:
+            return DmarcLookup(domain, name, records)
+    return DmarcLookup(domain, domain, ())
+
+
 class DmarcCheck(BaseCheck):
     """DMARC policy strength, reporting and coverage."""
 
@@ -232,7 +266,9 @@ class DmarcCheck(BaseCheck):
 
     def run(self, ctx: CheckContext) -> list[Finding]:
         """Evaluate the DMARC record."""
-        records = fetch_dmarc(ctx.dns, ctx.domain)
+        lookup = find_dmarc(ctx.dns, ctx.domain)
+        records = lookup.records
+        where = f" (inherited from {lookup.owner})" if lookup.inherited else ""
         if not records:
             return [
                 self.fail(
@@ -246,7 +282,7 @@ class DmarcCheck(BaseCheck):
         if len(records) > 1:
             return [
                 self.fail(
-                    f"{len(records)} DMARC records found",
+                    f"{len(records)} DMARC records found{where}",
                     "Receivers ignore DMARC when more than one record exists.",
                     "Keep exactly one v=DMARC1 record.",
                     records,
@@ -254,27 +290,27 @@ class DmarcCheck(BaseCheck):
             ]
         tags = parse_tag_list(records[0])
         evidence = (records[0],)
-        findings = [self._policy(tags, evidence)]
-        findings.extend(self._subdomain_policy(tags))
+        findings = [self._policy(lookup.policy(tags), where, evidence)]
+        if not lookup.inherited:
+            findings.extend(self._subdomain_policy(tags))
         findings.append(self._reporting(tags))
         findings.extend(self._percentage(tags))
         return findings
 
-    def _policy(self, tags: dict[str, str], evidence: tuple[str, ...]) -> Finding:
-        policy = tags.get("p", "").lower()
+    def _policy(self, policy: str, where: str, evidence: tuple[str, ...]) -> Finding:
         if policy == "reject":
-            return self.passed("DMARC policy is reject", evidence=evidence)
+            return self.passed(f"DMARC policy is reject{where}", evidence=evidence)
         if policy == "quarantine":
-            return self.passed("DMARC policy is quarantine", evidence=evidence)
+            return self.passed(f"DMARC policy is quarantine{where}", evidence=evidence)
         if policy == "none":
             return self.warn(
-                "DMARC policy is none (monitoring only)",
+                f"DMARC policy is none (monitoring only){where}",
                 "Failing mail is still delivered.",
                 "After reviewing aggregate reports, move to p=quarantine, then p=reject.",
                 evidence,
             )
         return self.fail(
-            "DMARC record has no valid p= tag",
+            f"DMARC record has no valid p= tag{where}",
             "A record without p=none|quarantine|reject is invalid.",
             "Add p=none to start monitoring, then tighten it.",
             evidence,
@@ -657,9 +693,11 @@ class ParkedDomainCheck(BaseCheck):
         if mx and not all(r.is_null for r in mx):
             return [self.info("Domain has MX records; not treated as parked")]
         spf = fetch_spf_records(ctx.dns, ctx.domain)
-        dmarc = fetch_dmarc(ctx.dns, ctx.domain)
+        dmarc = find_dmarc(ctx.dns, ctx.domain)
         spf_locked = len(spf) == 1 and " ".join(spf[0].lower().split()) == "v=spf1 -all"
-        dmarc_locked = len(dmarc) == 1 and parse_tag_list(dmarc[0]).get("p", "").lower() == "reject"
+        dmarc_locked = (
+            len(dmarc.records) == 1 and dmarc.policy(parse_tag_list(dmarc.records[0])) == "reject"
+        )
         if spf_locked and dmarc_locked:
             return [self.passed("No-mail domain is locked down (v=spf1 -all, p=reject)")]
         missing = []
