@@ -40,26 +40,45 @@ class TextRenderer:
             lines.append(f"  ({sanitize(report.target.ascii_hostname)})")
         for group in ALL_GROUPS:
             results = [r for r in report.results if r.group == group]
-            body = [line for r in results for line in self._result(r)]
+            entries = self._entries(results)
+            body = [line for f, checks in entries for line in self._finding(f, checks)]
             if body:
                 lines += ["", self._style(_GROUP_TITLES[group], _BOLD), *body]
         lines += ["", self._summary(report)]
         return "\n".join(lines) + "\n"
 
-    def _result(self, result: CheckResult) -> list[str]:
-        findings = [f for f in result.findings if self._visible(f)]
-        return [line for f in findings for line in self._finding(f)]
+    def _entries(self, results: list[CheckResult]) -> list[tuple[Finding, list[str]]]:
+        """Visible findings in order. ERROR findings with the same title and detail
+        become one entry that lists the titles of the checks that reported them."""
+        entries: list[tuple[Finding, list[str]]] = []
+        errors: dict[tuple[str, str], list[str]] = {}
+        for result in results:
+            for finding in result.findings:
+                if not self._visible(finding):
+                    continue
+                if finding.severity is not Severity.ERROR:
+                    entries.append((finding, []))
+                    continue
+                key = (finding.title, finding.detail)
+                if key not in errors:
+                    errors[key] = []
+                    entries.append((finding, errors[key]))
+                if result.title not in errors[key]:
+                    errors[key].append(result.title)
+        return entries
 
     def _visible(self, finding: Finding) -> bool:
         return not self._quiet or finding.severity >= Severity.WARN
 
-    def _finding(self, finding: Finding) -> list[str]:
+    def _finding(self, finding: Finding, checks: list[str]) -> list[str]:
         tag = self._style(f"[{finding.severity.label:<5}]", _COLORS[finding.severity])
         lines = [f"  {tag} {sanitize(finding.title)}"]
         if finding.detail:
             lines.append(f"          {sanitize(finding.detail)}")
         if finding.fix and finding.severity is not Severity.PASS:
             lines.append(f"          {self._style('fix:', _BOLD)} {sanitize(finding.fix)}")
+        if len(checks) > 1:
+            lines.append(f"          checks: {sanitize(', '.join(checks))}")
         for item in finding.evidence[:5]:
             lines.append(self._style(f"          > {sanitize(item, 200)}", _DIM))
         return lines

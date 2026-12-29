@@ -66,3 +66,37 @@ def test_text_render_quiet_hides_pass_and_info() -> None:
 
 def test_text_render_color() -> None:
     assert "\x1b[33m" in TextRenderer(color=True).render(_sample())
+
+
+def _unreachable_report() -> Report:
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+
+    def result(check_id: str, group: str, title: str, detail: str) -> CheckResult:
+        finding = Finding(check_id, Severity.ERROR, "Check could not complete", detail)
+        return CheckResult(check_id, group, title, (finding,))  # type: ignore[arg-type]
+
+    results = (
+        result("headers.hsts", "headers", "HSTS", "host unreachable"),
+        result("headers.csp", "headers", "CSP", "host unreachable"),
+        result("headers.xcto", "headers", "X-Content-Type-Options", "timed out"),
+        result("tls.cert", "tls", "Certificate", "host unreachable"),
+    )
+    return Report(Target("example.com", "example.com"), now, now, results, "9.9")
+
+
+def test_text_render_groups_identical_errors_per_section() -> None:
+    text = TextRenderer().render(_unreachable_report())
+    headers = text[text.index("HTTP headers") : text.index("TLS")]
+    assert headers.count("Check could not complete") == 2
+    assert headers.count("host unreachable") == 1
+    assert "checks: HSTS, CSP" in headers
+    assert "timed out" in headers
+    tls = text[text.index("TLS") :]
+    assert tls.count("Check could not complete") == 1
+    assert "checks:" not in tls
+    assert "Summary: 0 pass, 0 warn, 0 fail, 4 error, 0 info" in text
+
+
+def test_json_keeps_every_error_finding() -> None:
+    data = report_to_dict(_unreachable_report())
+    assert sum(len(r["findings"]) for r in data["results"]) == 4
