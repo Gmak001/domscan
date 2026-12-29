@@ -43,7 +43,9 @@ def test_caa_missing() -> None:
 
 def test_caa_without_issue_tags() -> None:
     dns = FakeResolver().add("example.com", "CAA", '0 iodef "mailto:a@b.c"', "garbage")
-    assert CaaCheck().run(make_ctx(dns=dns))[0].title == "CAA present"
+    finding = CaaCheck().run(make_ctx(dns=dns))[0]
+    assert finding.severity is Severity.WARN
+    assert finding.title == "CAA has no issue or issuewild records"
 
 
 def test_parent_domains() -> None:
@@ -115,3 +117,10 @@ def test_bundled_fingerprints_load() -> None:
 def test_malformed_fingerprints(text: str) -> None:
     with pytest.raises(ValueError):
         parse_fingerprints(text)
+
+
+def test_caa_without_issue_or_issuewild_is_warned() -> None:
+    dns = FakeResolver().add("example.com", "CAA", '0 iodef "mailto:s@example.com"')
+    findings = CaaCheck().run(make_ctx(dns=dns))
+    assert severities(findings) == [Severity.WARN]
+    assert "issue" in findings[0].title

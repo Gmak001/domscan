@@ -89,7 +89,14 @@ class CaaCheck(BaseCheck):
     def _assess(self, owner: str, domain: str, records: tuple[str, ...]) -> Finding:
         issuers = sorted({_caa_value(r) for r in records if _caa_tag(r) in ("issue", "issuewild")})
         where = "" if owner == domain else f" (inherited from {owner})"
-        title = f"CAA restricts issuance to {', '.join(issuers)}" if issuers else "CAA present"
+        if not issuers:
+            return self.warn(
+                "CAA has no issue or issuewild records" + where,
+                "Without issue or issuewild, CAA does not restrict which CA may issue.",
+                f'Add an issue record for your CA, e.g. {owner} CAA 0 issue "letsencrypt.org".',
+                records[:10],
+            )
+        title = f"CAA restricts issuance to {', '.join(issuers)}"
         return self.passed(title + where, evidence=records[:10])
 
 
