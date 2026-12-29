@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from domscan.checks.base import BaseCheck, CheckContext
 from domscan.domain.errors import NetworkError
-from domscan.domain.models import Finding, Group
+from domscan.domain.models import Finding, Group, Severity
 from domscan.ports import HttpResponse
 
 _WEB: Group = "web"
@@ -79,7 +79,9 @@ class SecurityTxtCheck(BaseCheck):
         try:
             response = ctx.http.get(url)
         except NetworkError as exc:
-            return [self._missing(url, str(exc))]
+            return [
+                self.finding(Severity.ERROR, "security.txt could not be retrieved", f"{url}: {exc}")
+            ]
         if not is_text_file(response):
             return [self._missing(url, f"HTTP {response.status}")]
         fields = parse_security_txt(response.text())

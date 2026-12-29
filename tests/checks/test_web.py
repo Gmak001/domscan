@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from domscan.checks.web import RobotsTxtCheck, SecurityTxtCheck, parse_expires, parse_security_txt
-from domscan.domain import NetworkError, Severity
+from domscan.domain import BlockedAddressError, NetworkError, Severity
 from tests.checks.helpers import severities, titles
 from tests.fakes import FakeHttp, make_ctx
 
@@ -85,3 +85,20 @@ def test_robots() -> None:
     assert "not present" in RobotsTxtCheck().run(make_ctx(http=http404))[0].title
     assert "not retrieved" in RobotsTxtCheck().run(make_ctx())[0].title
     assert all(f.severity is Severity.INFO for f in RobotsTxtCheck().run(make_ctx(http=http)))
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        NetworkError("connection refused"),
+        BlockedAddressError("192.168.1.1 is not a public address"),
+    ],
+)
+def test_security_txt_unreachable_is_error_not_missing(error: NetworkError) -> None:
+    http = FakeHttp()
+    http.errors[URL] = error
+    findings = SecurityTxtCheck().run(make_ctx(http=http))
+    assert severities(findings) == [Severity.ERROR]
+    assert findings[0].title == "security.txt could not be retrieved"
+    assert str(error) in findings[0].detail
+    assert findings[0].fix is None

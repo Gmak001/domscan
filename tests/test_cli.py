@@ -60,7 +60,7 @@ def test_fail_on_warn(captured: dict[str, Any]) -> None:
 
 def test_errors_give_runtime_exit_code(captured: dict[str, Any]) -> None:
     code, _ = _run("example.com", "--web", "--quiet")
-    assert code == cli.EXIT_OK  # web checks turn fetch failures into WARN/INFO, not ERROR
+    assert code == cli.EXIT_RUNTIME  # security.txt could not be retrieved is ERROR
     code, _ = _run("example.com", "--headers")
     assert code == cli.EXIT_RUNTIME
 
