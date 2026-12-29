@@ -12,7 +12,7 @@ from domscan.ports import HttpResponse
 HSTS_MIN_MAX_AGE = 15_768_000
 MAX_COOKIES = 20
 _HEADERS: Group = "headers"
-_VERSION_PATTERN = re.compile(r"\d+\.\d+|/\s*\d")
+_VERSION_PATTERN = re.compile(r"\d+\.\d+|/\s*\d|^\s*\d+(?:\.\d+)*\s*$")
 _LEAKY_HEADERS = ("X-Powered-By", "X-AspNet-Version", "X-AspNetMvc-Version", "X-Generator")
 
 
@@ -348,18 +348,32 @@ class VersionLeakCheck(_HeaderCheck):
     def evaluate(self, response: HttpResponse) -> list[Finding]:
         """Flag version numbers in Server and framework headers."""
         leaks = []
+        versioned = False
         server = response.header("Server")
         if server is not None and _VERSION_PATTERN.search(server):
             leaks.append(f"Server: {server}")
+            versioned = True
         for name in _LEAKY_HEADERS:
             value = response.header(name)
             if value is not None:
                 leaks.append(f"{name}: {value}")
+                versioned = versioned or bool(_VERSION_PATTERN.search(value))
         if leaks:
-            return [
-                self.warn(
+            title, detail = (
+                (
                     "Response headers reveal software versions",
                     "Version details help attackers pick known exploits.",
+                )
+                if versioned
+                else (
+                    "Response headers reveal the software name",
+                    "The software name tells attackers which exploits to try.",
+                )
+            )
+            return [
+                self.warn(
+                    title,
+                    detail,
                     "Remove X-Powered-By and similar headers and hide the version in Server "
                     "(e.g. server_tokens off in nginx, ServerTokens Prod in Apache).",
                     tuple(leaks),

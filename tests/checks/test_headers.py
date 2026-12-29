@@ -232,3 +232,15 @@ def test_homepage_error_status_is_warned(status: int) -> None:
 def test_homepage_success_status_is_info(status: int) -> None:
     findings = HomepageStatusCheck().evaluate(HttpResponse("https://example.com/", status, ()))
     assert severities(findings) == [Severity.INFO]
+
+
+# ------------------------------------------------------------------ version wording
+
+
+def test_version_leak_wording_depends_on_version_number() -> None:
+    name_only = VersionLeakCheck().evaluate(_resp(("X-Powered-By", "Express")))[0]
+    assert name_only.severity is Severity.WARN
+    assert "version" not in name_only.title.lower()
+    assert "software name" in name_only.title
+    versioned = VersionLeakCheck().evaluate(_resp(("X-Powered-By", "PHP/8.1")))[0]
+    assert "versions" in versioned.title
