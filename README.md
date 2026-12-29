@@ -59,7 +59,7 @@ domscan example.com --fail-on warn          # exit 1 on any WARN or FAIL (CI)
 Text, from `domscan example.com` (colors removed, DKIM lines shortened):
 
 ```
-domscan 0.1.3: example.com
+domscan 0.1.4: example.com
 
 Email
   [PASS ] SPF ends with -all (hard fail)
@@ -150,7 +150,7 @@ JSON, from `domscan example.com --email --json` (other results omitted):
 ```json
 {
   "schema_version": "1",
-  "tool": {"name": "domscan", "version": "0.1.3"},
+  "tool": {"name": "domscan", "version": "0.1.4"},
   "target": {"hostname": "example.com", "ascii": "example.com"},
   "groups": ["email"],
   "started_at": "2026-12-15T09:43:40Z",
@@ -220,7 +220,7 @@ domscan <domain> [--email] [--headers] [--tls] [--dns] [--web]
 |---|---|
 | 0 | No finding at or above the `--fail-on` level, and every check completed. |
 | 1 | At least one finding at or above `--fail-on` (WARN or FAIL). |
-| 2 | Usage or input error: bad option, invalid hostname, subdomain outside the target. |
+| 2 | Usage or input error: bad option, invalid hostname, subdomain outside the target, or a domain that does not exist (NXDOMAIN). Nothing is written to stdout. |
 | 3 | Network or runtime error: at least one check could not complete (and nothing reached `--fail-on`), or the report could not be written. |
 
 Exit code 1 takes precedence over 3.
@@ -241,9 +241,12 @@ for result in report.results:
             print(result.check_id, finding.severity.label, finding.title, finding.fix)
 ```
 
-`run_checks` raises `InvalidTargetError` for bad input and otherwise never
-raises for network problems: those become `ERROR` findings on the affected
-checks. All models (`Report`, `CheckResult`, `Finding`, `Target`) are frozen
+`run_checks` raises `InvalidTargetError` for bad input and
+`DomainNotFoundError` if DNS answers NXDOMAIN for the target, before any check
+runs. A name that is a CNAME to a missing name is still scanned. Both errors
+are importable from `domscan` and subclass `DomscanError`. Other network
+problems, including DNS timeouts and SERVFAIL, never raise: they become `ERROR`
+findings on the affected checks. All models (`Report`, `CheckResult`, `Finding`, `Target`) are frozen
 dataclasses. `Severity` is an ordered `IntEnum`:
 `INFO < PASS < WARN < FAIL < ERROR`.
 

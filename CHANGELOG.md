@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-29
+
+### Fixed
+
+- A target that does not exist (NXDOMAIN) no longer gets a report of missing
+  records. domscan prints `domscan: error: <name> does not exist (NXDOMAIN)`
+  to stderr, writes nothing to stdout and exits 2. `run_checks` raises the new
+  `DomainNotFoundError`. A name without A/AAAA records is still scanned, and so
+  is a CNAME whose target is missing. DNS timeouts and SERVFAIL keep the
+  previous behavior.
+- Text output lists an unreachable host once per section: ERROR findings with
+  the same title and detail are shown as one entry naming the affected checks.
+  JSON output, summary counts and exit codes are unchanged.
+- security.txt: a failed request (connection, TLS, blocked address) is now
+  ERROR "security.txt could not be retrieved" with the reason, instead of WARN
+  "security.txt not found". An HTTP 404 is still WARN "not found". A scan where
+  this is the only problem now exits 3 instead of 0.
+
 ## [0.1.3] - 2026-12-16
 
 ### Fixed
@@ -56,6 +74,7 @@ All notable changes to this project are documented here. The format follows
 - SSRF protection with IP pinning, redirect revalidation, response size
   limits, and sanitizing of network-derived output.
 
-[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/Gmak001/domscan/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Gmak001/domscan/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Gmak001/domscan/releases/tag/v0.1.2
