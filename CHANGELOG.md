@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-29
+
+### Added
+
+- `headers.homepage_status`: WARN when the final homepage status is not 2xx,
+  because the header results may then describe an error or block page.
+- Exit code 130 for Ctrl+C and 141 when the output pipe is closed early. Both
+  exit without a traceback.
+
+### Fixed
+
+- DMARC: without `_dmarc.<domain>`, parent domains are tried up to two labels.
+  The parent's `sp=` applies, or `p=` without `sp=`, and the finding says which
+  domain the policy is inherited from. The non-sending domain check uses the
+  same lookup.
+- HTTP: the deadline now applies to every socket read and write, including the
+  status line and headers. A server sending one byte at a time can no longer
+  hold a request open past it. Checks run on daemon threads, so the process
+  exits after the total timeout even if a check is stuck.
+- HTTP to HTTPS: "Plain HTTP is not served" is reported only when the HTTP
+  connection itself fails. A redirect that cannot be followed is a WARN with
+  the reason.
+- SPF: nested `redirect=` chains are followed within the depth and loop limits.
+  A failed DNS lookup is an ERROR instead of "SPF has no all mechanism" or
+  "SPF record has errors", and the lookup count is then marked incomplete. A
+  redirect loop or a target without exactly one SPF record is a FAIL that says
+  so.
+- CAA: records without `issue` or `issuewild` are a WARN instead of a PASS.
+- Version disclosure: the finding says "versions" only when a version number is
+  present; otherwise it says the header reveals the software name.
+
 ## [0.1.4] - 2026-12-29
 
 ### Fixed
@@ -74,7 +105,8 @@ All notable changes to this project are documented here. The format follows
 - SSRF protection with IP pinning, redirect revalidation, response size
   limits, and sanitizing of network-derived output.
 
-[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/Gmak001/domscan/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/Gmak001/domscan/releases/tag/v0.1.5
 [0.1.4]: https://github.com/Gmak001/domscan/releases/tag/v0.1.4
 [0.1.3]: https://github.com/Gmak001/domscan/releases/tag/v0.1.3
 [0.1.2]: https://github.com/Gmak001/domscan/releases/tag/v0.1.2
